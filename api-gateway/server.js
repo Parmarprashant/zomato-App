@@ -23,7 +23,8 @@ app.use(
   "/api/auth",
   createProxyMiddleware({
     target: process.env.USER_ORDER_SERVICE_URL,
-    changeOrigin: true
+    changeOrigin: true,
+    pathRewrite: (path) => `/api/auth${path}`
   })
 );
 
@@ -32,7 +33,8 @@ app.use(
   "/api/orders",
   createProxyMiddleware({
     target: process.env.USER_ORDER_SERVICE_URL,
-    changeOrigin: true
+    changeOrigin: true,
+    pathRewrite: (path) => `/api/order${path}`
   })
 );
 
@@ -41,14 +43,16 @@ app.use(
   "/api/restaurants",
   createProxyMiddleware({
     target: process.env.RESTAURANT_SERVICE_URL,
-    changeOrigin: true
+    changeOrigin: true,
+    pathRewrite: (path) => `/api/restaurant${path}`
   })
 );
 app.use(
-    "/api/payments",
+  "/api/payment",
     createProxyMiddleware({
         target: process.env.PAYMENT_SERVICE_URL,
-        changeOrigin: true
+      changeOrigin: true,
+        pathRewrite: (path) => `/api/payment${path}`
     })
 );
 
