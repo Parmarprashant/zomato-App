@@ -5,36 +5,46 @@ const publishOrderEvent = require('../rabbitmq/publisher');
 const createOrder = async (req, res) => {
 
   try {
-    const { restaurantId, items, totalAmount, deliveryAddress } = req.body;
-    if (!restaurantId || !items || !totalAmount || !deliveryAddress) {
+    const { restaurantId, items, totalAmount, deliveryAddress, paymentMethod } = req.body;
+    if (!restaurantId || !items || !totalAmount || !deliveryAddress || !paymentMethod) {
       return res.status(400).json({
-        message: "restaurantId, items, totalAmount, and deliveryAddress are required"
+        message: "restaurantId, items, totalAmount, deliveryAddress, and paymentMethod are required"
       });
     }
 
+    if (!["COD", "UPI"].includes(paymentMethod)) {
+      return res.status(400).json({
+        message: "paymentMethod must be COD or UPI"
+      });
+    }
 
     const result = await pool.query(`
             INSERT INTO orders(
-            user_id, restaurant_id, items, total_amount, delivery_address)
-            VALUES($1, $2, $3, $4, $5)
+            user_id, restaurant_id, items, total_amount, delivery_address, status)
+            VALUES($1, $2, $3, $4, $5, $6)
             RETURNING *`,
-      [req.user.id, restaurantId, JSON.stringify(items), totalAmount, deliveryAddress]);
+      [
+        req.user.id,
+        restaurantId,
+        JSON.stringify(items),
+        totalAmount,
+        deliveryAddress,
+        paymentMethod === "UPI" ? "PAYMENT_PENDING" : "PLACED"
+      ]);
 
     const order = result.rows[0];
 
-    
-
-    publishOrderEvent({
-      type: "order.created",
-      orderId: order.id,
-      userId: order.user_id,
-      restaurantId: order.restaurant_id,
-      items: order.items,
-      totalAmount: order.total_amount,
-      deliveryAddress: order.delivery_address
-    });
-
-  
+    if (paymentMethod === "COD") {
+      await publishOrderEvent({
+        type: "order.created",
+        orderId: order.id,
+        userId: order.user_id,
+        restaurantId: order.restaurant_id,
+        items: order.items,
+        totalAmount: order.total_amount,
+        deliveryAddress: order.delivery_address
+      });
+    }
 
     res.status(201).json({
       message: "order created successfully",
@@ -215,7 +225,7 @@ const cancelOrder = async (req, res) => {
     const updatedOrder =
       result.rows[0];
 
-    publishOrderEvent({
+    await publishOrderEvent({
       type:
         "order.cancelled",
 

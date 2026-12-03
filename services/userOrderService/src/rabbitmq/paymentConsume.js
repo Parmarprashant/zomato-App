@@ -1,5 +1,6 @@
 const { getChannel, PAYMENT_QUEUE } = require('./connection');
 const { pool } = require('../config/db');
+const publishOrderEvent = require('./publisher');
 
 const startPaymentConsumer = async () => {
 
@@ -26,20 +27,48 @@ const startPaymentConsumer = async () => {
 
             const { orderId, status } = event.data;
 
-            const orderStatus = status === 'SUCCESS' ? 'CONFIRMED' : 'PAYMENT_FAILED';
+            if (
+                (event.event === 'payment.success' && status !== 'SUCCESS') ||
+                (event.event === 'payment.failed' && status !== 'FAILED')
+            ) {
+                throw new Error("Payment event and status mismatch");
+            }
+
+            const orderStatus =
+                status === 'SUCCESS' ? 'CONFIRMED' : 'PAYMENT_FAILED';
 
             const result = await pool.query(`
                 UPDATE orders
                 SET status = $1
                 WHERE id = $2
-                AND status = 'PLACED'
+                AND status = 'PAYMENT_PENDING'
                 RETURNING *
             `, [orderStatus, orderId]);
 
             if (result.rows.length === 0) {
                 console.log("Order already processed or not found:", orderId);
-            } else {
-                console.log("Order Status Updated:", orderStatus);
+                channel.ack(message);
+                return;
+            }
+
+            const order = result.rows[0];
+
+            console.log("Order Status Updated:", orderStatus);
+
+            // Send order to restaurant only after successful UPI payment
+            if (status === 'SUCCESS') {
+
+                await publishOrderEvent({
+                    type: "order.created",
+                    orderId: order.id,
+                    userId: order.user_id,
+                    restaurantId: order.restaurant_id,
+                    items: order.items,
+                    totalAmount: order.total_amount,
+                    deliveryAddress: order.delivery_address
+                });
+
+                console.log("UPI order sent to restaurant");
             }
 
             channel.ack(message);
