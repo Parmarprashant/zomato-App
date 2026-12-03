@@ -5,7 +5,7 @@ const QUEUE = "order_events";
 
 const connectRabbitMQ = async () => {
     try {
-        const connection = await amqp.connect(process.env.RABBITMQ_URI);
+        const connection = await amqp.connect(process.env.RABBITMQ_URL);
 
         channel = await connection.createChannel();
 

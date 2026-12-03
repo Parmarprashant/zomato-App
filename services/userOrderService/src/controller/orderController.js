@@ -22,6 +22,8 @@ const createOrder = async (req, res) => {
 
     const order = result.rows[0];
 
+    
+
     publishOrderEvent({
       type: "order.created",
       orderId: order.id,
@@ -31,6 +33,8 @@ const createOrder = async (req, res) => {
       totalAmount: order.total_amount,
       deliveryAddress: order.delivery_address
     });
+
+  
 
     res.status(201).json({
       message: "order created successfully",
@@ -96,6 +100,7 @@ const getOrdersById = async (req, res) => {
           "Order not found"
       });
     }
+    
 
     res.json({
       order:

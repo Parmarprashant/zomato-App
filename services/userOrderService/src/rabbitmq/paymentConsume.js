@@ -1,4 +1,4 @@
-const { getChannel } = require('./connection');
+const { getChannel, PAYMENT_QUEUE } = require('./connection');
 const { pool } = require('../config/db');
 
 const startPaymentConsumer = async () => {
@@ -9,11 +9,11 @@ const startPaymentConsumer = async () => {
         throw new Error("RabbitMQ channel is not ready");
     }
 
-    await channel.assertQueue('payment_events', {
+    await channel.assertQueue(PAYMENT_QUEUE, {
         durable: true
     });
 
-    channel.consume('payment_events', async (message) => {
+    channel.consume(PAYMENT_QUEUE, async (message) => {
 
         if (!message) return;
 
@@ -26,28 +26,21 @@ const startPaymentConsumer = async () => {
 
             const { orderId, status } = event.data;
 
-            let orderStatus;
-
-            if (status === 'SUCCESS') {
-                orderStatus = 'CONFIRMED';
-            } else if (status === 'FAILED') {
-                orderStatus = 'PAYMENT_FAILED';
-            } else {
-                throw new Error("Invalid payment status");
-            }
+            const orderStatus = status === 'SUCCESS' ? 'CONFIRMED' : 'PAYMENT_FAILED';
 
             const result = await pool.query(`
                 UPDATE orders
                 SET status = $1
                 WHERE id = $2
+                AND status = 'PLACED'
                 RETURNING *
             `, [orderStatus, orderId]);
 
             if (result.rows.length === 0) {
-                throw new Error("Order not found: " + orderId);
+                console.log("Order already processed or not found:", orderId);
+            } else {
+                console.log("Order Status Updated:", orderStatus);
             }
-
-            console.log("Order Status Updated:", orderStatus);
 
             channel.ack(message);
 

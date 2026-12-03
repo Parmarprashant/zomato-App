@@ -1,5 +1,4 @@
 const amqp = require('amqplib');
-const { getChannel } = require('../../../restaurantService/src/rabbitmq/connection');
 
 let connection;
 let channel;
@@ -10,18 +9,15 @@ const connectRabbitMQ = async () => {
             return channel;
         }
 
-        connection = await amqp.connect(process.env.RABBITMQ_URI);
+        connection = await amqp.connect(process.env.RABBITMQ_URL);
 
-        channel = await connection.createConfrimChannel();
+        channel = await connection.createConfirmChannel();
 
         await channel.assertQueue('payment_events', {
             durable: true
         });
-        await channel.assertQueue('payment_events', {
-            durable: true
-        });
 
-        console.log("Payment RabbitMq connected");
+        console.log("Payment RabbitMQ connected");
 
         return channel;
     }
@@ -30,5 +26,7 @@ const connectRabbitMQ = async () => {
         throw error;
     }
 };
+
+const getChannel = () => channel;
 
 module.exports = { connectRabbitMQ, getChannel };
