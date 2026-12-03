@@ -26,9 +26,21 @@ const connectDB = async () => {
                 status VARCHAR(20) DEFAULT 'PENDING'
                     CHECK (status IN ('PENDING', 'SUCCESS', 'FAILED', 'REFUNDED')),
                 transaction_id VARCHAR(150) UNIQUE,
+                razorpay_order_id VARCHAR(100),
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+        `);
+
+        await pool.query(`
+            ALTER TABLE payments
+            ADD COLUMN IF NOT EXISTS razorpay_order_id VARCHAR(100);
+        `);
+
+        await pool.query(`
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_razorpay_order_id
+            ON payments(razorpay_order_id)
+            WHERE razorpay_order_id IS NOT NULL;
         `);
 
         await pool.query(`
