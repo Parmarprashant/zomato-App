@@ -79,7 +79,7 @@ The gateway defaults to port `4000`; service ports are configured independently 
 
 ## API overview
 
-The gateway health check is `GET /health`. It configures proxy mounts for `/api/auth`, `/api/orders`, `/api/restaurants`, and `/api/payments`.
+The gateway health check is `GET /health`. Its public route prefixes are `/api/auth`, `/api/orders`, `/api/restaurants`, and `/api/payment`. It rewrites those paths to the service route prefixes where needed.
 
 The services currently register these route prefixes when called directly:
 
@@ -91,11 +91,33 @@ The services currently register these route prefixes when called directly:
 
 The user/order and payment routes require `Authorization: Bearer <token>` where noted. Registration and login are under `/api/auth` on the user/order service.
 
+### COD and UPI order flow
+
+Create an order through the gateway with a bearer token. The request must include a `paymentMethod` of `COD` or `UPI`:
+
+```json
+{
+  "restaurantId": "<restaurant-id>",
+  "items": [{ "name": "Example meal", "quantity": 1, "price": 12.5 }],
+  "totalAmount": 12.5,
+  "deliveryAddress": "10 Example Street",
+  "paymentMethod": "COD"
+}
+```
+
+- **COD:** `POST /api/orders` creates the order as `PLACED` and publishes `order.created` to RabbitMQ immediately. The Restaurant Service consumes the event.
+- **UPI:** `POST /api/orders` creates the order as `PAYMENT_PENDING` and does not publish `order.created`. Use the returned order ID to create a pending payment with authenticated `POST /api/payment` and `{ "orderId": "<order-id>", "paymentMethod": "UPI", "amount": 12.5 }`.
+- To exercise the payment simulator, call authenticated `POST /api/payment/:paymentId/simulate` with `{ "status": "SUCCESS" }` or `{ "status": "FAILED" }`.
+- On UPI success, the Payment Service publishes `payment.success`. The User/Order Service changes the order to `CONFIRMED`, then publishes `order.created` for the Restaurant Service.
+- On UPI failure, the Payment Service publishes `payment.failed`. The User/Order Service changes the order to `PAYMENT_FAILED`; it does not publish `order.created`.
+
+Payment processing is asynchronous. After simulation, read the order again to observe the final status. The Restaurant Service currently logs and acknowledges order events; it does not persist orders in MongoDB.
+
 ## Current implementation notes
 
-- Gateway proxy mounts use plural prefixes for orders, restaurants, and payments, while their services register singular prefixes (`/api/order`, `/api/restaurant`, and `/api/payment`). Verify or add the required path rewriting before relying on those gateway routes.
+- The gateway maps public `/api/orders` to user/order `/api/order`, and public `/api/restaurants` to restaurant `/api/restaurant`. It restores mounted prefixes for auth and payment as well.
 - Both food handlers are currently registered as `POST /api/food/:restaurantid`; there is not currently a `GET` route for listing food in the route file.
-- RabbitMQ configuration currently uses `RABBITMQ_URL` in the user/order service and `RABBITMQ_URI` in the other services.
+- All three services currently read `RABBITMQ_URL` from their environment files.
 - The package manifests do not define a root-level start command or a complete test suite. The gateway package scripts point to `src/server.js`, but the current gateway entry point is `server.js`; the commands above use the existing entry points directly.
 
 ## Repository layout
