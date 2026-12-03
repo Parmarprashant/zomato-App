@@ -5,7 +5,7 @@ const app = express();
 const authRoute = require('./routes/authRooutes');
 const orderRoute = require('./routes/orderroutes')
 const startPaymentConsumer = require('./rabbitmq/paymentConsume');
-const {connectRabbitMQ} = require("./rabbitmq/connection");
+const {connectRabbitMQ, getChannel} = require("./rabbitmq/connection");
 
 app.use(express.json());
 app.use("/api/auth", authRoute);

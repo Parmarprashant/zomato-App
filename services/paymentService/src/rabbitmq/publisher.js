@@ -1,4 +1,4 @@
-const { connectRabbitMQ } = require('./connection');
+const { connectRabbitMQ,  } = require('./connection');
 
 const publishPaymentEvent = async (paymentData) => {
     try {
@@ -27,4 +27,4 @@ const publishPaymentEvent = async (paymentData) => {
     }
 };
 
-module.exports = { publishPaymentEvent };
+module.exports = { publishPaymentEvent, };
